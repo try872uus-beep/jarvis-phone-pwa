@@ -855,9 +855,66 @@ body.jarvis-speaking .mic-pulse-ring {
 }
 
 .settings-form { display: flex; flex-direction: column; gap: 14px; }
+.settings-section {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle);
+  background: rgba(10, 19, 30, 0.56);
+}
+.section-head-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.section-kicker {
+  font-family: var(--font-display);
+  font-size: 0.64rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: var(--text-secondary);
+}
+.voice-select { font-size: 0.9rem; text-overflow: ellipsis; }
+.slider-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.slider-label-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.slider-val {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+.hud-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 6px;
+  margin-top: 6px;
+  border-radius: 999px;
+  background: rgba(120, 185, 215, 0.22);
+  outline: none;
+}
+.hud-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: 2px solid #041019;
+  box-shadow: 0 0 10px var(--accent-glow);
+  cursor: pointer;
+}
+.hud-slider::-moz-range-thumb {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: 2px solid #041019;
+  box-shadow: 0 0 10px var(--accent-glow);
+  cursor: pointer;
+}
 .field-group { display: flex; flex-direction: column; gap: 5px; }
 .field-label { font-family: var(--font-mono); font-size: 0.68rem; font-weight: 600; color: var(--accent); letter-spacing: 0.06em; }
-.field-help { font-size: 0.82rem; color: var(--text-secondary); line-height: 1.35; }
+.field-help { font-size: 0.8rem; color: var(--text-secondary); line-height: 1.35; }
 .settings-warning { font-family: var(--font-mono); font-size: 0.7rem; color: var(--warn-amber); line-height: 1.35; }
 .drawer-btn-stack { display: flex; flex-direction: column; gap: 8px; }
 

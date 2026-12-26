@@ -2,7 +2,7 @@
    J.A.R.V.I.S. Mobile HUD — Service Worker (Offline App Shell Caching)
    ========================================================================== */
 
-const CACHE_NAME = 'jarvis-pwa-v2';
+const CACHE_NAME = 'jarvis-pwa-v3';
 const APP_SHELL = [
   './',
   './index.html',

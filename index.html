@@ -420,16 +420,54 @@
       </div>
 
       <form id="settings-form" class="settings-form" novalidate>
-        <div class="field-group">
-          <label for="briefing-url-input" class="field-label">Briefing API URL (optional HTTPS)</label>
-          <input id="briefing-url-input" class="hud-input" type="url" inputmode="url" placeholder="https://your-host.example/api/briefing" />
-          <p class="field-help">Leave empty to use built-in Sample Data when tapping SYNC APPS.</p>
+        <!-- Local Jarvis Voice Tuning -->
+        <div class="settings-section">
+          <div class="section-head-row">
+            <span class="section-kicker">VOICE ENGINE (LOCAL)</span>
+            <button id="test-voice-btn" class="mini-chip active" type="button">TEST VOICE</button>
+          </div>
+
+          <div class="field-group">
+            <label for="voice-select" class="field-label">Voice Selector</label>
+            <select id="voice-select" class="hud-select voice-select">
+              <option value="">Auto (Best British / English Male)</option>
+            </select>
+            <p id="voice-active-hint" class="field-help">Loading installed device voices...</p>
+          </div>
+
+          <div class="slider-grid">
+            <div class="field-group">
+              <div class="slider-label-row">
+                <label for="voice-pitch-slider" class="field-label">Pitch</label>
+                <span id="voice-pitch-value" class="slider-val">0.88</span>
+              </div>
+              <input id="voice-pitch-slider" class="hud-slider" type="range" min="0.50" max="1.50" step="0.02" value="0.88" />
+            </div>
+
+            <div class="field-group">
+              <div class="slider-label-row">
+                <label for="voice-rate-slider" class="field-label">Speed</label>
+                <span id="voice-rate-value" class="slider-val">0.96x</span>
+              </div>
+              <input id="voice-rate-slider" class="hud-slider" type="range" min="0.60" max="1.40" step="0.02" value="0.96" />
+            </div>
+          </div>
         </div>
 
-        <div class="field-group">
-          <label for="tts-url-input" class="field-label">TTS API URL (optional HTTPS)</label>
-          <input id="tts-url-input" class="hud-input" type="url" inputmode="url" placeholder="https://your-host.example/api/tts" />
-          <p class="field-help">Leave empty to use your phone's built-in browser speechSynthesis.</p>
+        <div class="settings-section">
+          <span class="section-kicker">OPTIONAL HTTPS ENDPOINTS</span>
+
+          <div class="field-group">
+            <label for="briefing-url-input" class="field-label">Briefing API URL (optional HTTPS)</label>
+            <input id="briefing-url-input" class="hud-input" type="url" inputmode="url" placeholder="https://your-host.example/api/briefing" />
+            <p class="field-help">Leave empty to use built-in Sample Data when tapping SYNC APPS.</p>
+          </div>
+
+          <div class="field-group">
+            <label for="tts-url-input" class="field-label">TTS API URL (optional HTTPS)</label>
+            <input id="tts-url-input" class="hud-input" type="url" inputmode="url" placeholder="https://your-host.example/api/tts" />
+            <p class="field-help">Leave empty to use your phone's built-in browser speechSynthesis.</p>
+          </div>
         </div>
 
         <p id="settings-warning" class="settings-warning hidden" role="alert"></p>

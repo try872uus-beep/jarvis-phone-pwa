@@ -18,6 +18,8 @@
   const TIMER_CIRCUMFERENCE = 2 * Math.PI * TIMER_RADIUS;
   const MAX_CONSECUTIVE_RESTARTS = 3;
   const RESTART_COOLDOWN_MS = 450;
+  const DEFAULT_PITCH = 0.88;
+  const DEFAULT_RATE = 0.96;
 
   const SAMPLE_BRIEFING = {
     priorities: [
@@ -37,17 +39,33 @@
     next_action: 'Start a 25-minute focus timer and tackle your top YouTube priority.',
   };
 
+  function clampNumber(val, min, max, fallback) {
+    const num = Number(val);
+    if (!Number.isFinite(num)) return fallback;
+    return Math.min(max, Math.max(min, Math.round(num * 100) / 100));
+  }
+
   function loadSettings() {
+    const defaults = {
+      briefingUrl: '',
+      ttsUrl: '',
+      voiceURI: '',
+      pitch: DEFAULT_PITCH,
+      rate: DEFAULT_RATE,
+    };
     try {
       const raw = localStorage.getItem(STORAGE_KEY_SETTINGS);
-      if (!raw) return { briefingUrl: '', ttsUrl: '' };
+      if (!raw) return defaults;
       const parsed = JSON.parse(raw);
       return {
         briefingUrl: typeof parsed.briefingUrl === 'string' ? parsed.briefingUrl.trim() : '',
         ttsUrl: typeof parsed.ttsUrl === 'string' ? parsed.ttsUrl.trim() : '',
+        voiceURI: typeof parsed.voiceURI === 'string' ? parsed.voiceURI : '',
+        pitch: clampNumber(parsed.pitch, 0.5, 1.5, DEFAULT_PITCH),
+        rate: clampNumber(parsed.rate, 0.6, 1.4, DEFAULT_RATE),
       };
     } catch {
-      return { briefingUrl: '', ttsUrl: '' };
+      return defaults;
     }
   }
 
@@ -59,6 +77,7 @@
     activeFilter: 'All',
     activeTab: 'core',
     settings: loadSettings(),
+    availableVoices: [],
     deferredInstallPrompt: null,
     isSpeaking: false,
     activeAudioEl: null,
@@ -97,6 +116,13 @@
     settingsBackdrop: document.getElementById('settings-backdrop'),
     settingsDrawer: document.getElementById('settings-drawer'),
     settingsForm: document.getElementById('settings-form'),
+    voiceSelect: document.getElementById('voice-select'),
+    voiceActiveHint: document.getElementById('voice-active-hint'),
+    voicePitchSlider: document.getElementById('voice-pitch-slider'),
+    voicePitchValue: document.getElementById('voice-pitch-value'),
+    voiceRateSlider: document.getElementById('voice-rate-slider'),
+    voiceRateValue: document.getElementById('voice-rate-value'),
+    testVoiceBtn: document.getElementById('test-voice-btn'),
     briefingUrlInput: document.getElementById('briefing-url-input'),
     ttsUrlInput: document.getElementById('tts-url-input'),
     settingsWarning: document.getElementById('settings-warning'),
@@ -264,9 +290,28 @@
     }
   }
 
+  function persistSettings() {
+    localStorage.setItem(STORAGE_KEY_SETTINGS, JSON.stringify(state.settings));
+  }
+
+  function syncVoiceControlsUI() {
+    el.voicePitchSlider.value = String(state.settings.pitch);
+    el.voicePitchValue.textContent = state.settings.pitch.toFixed(2);
+    el.voiceRateSlider.value = String(state.settings.rate);
+    el.voiceRateValue.textContent = `${state.settings.rate.toFixed(2)}x`;
+    if (el.voiceSelect.options.length > 0) {
+      const targetURI = state.settings.voiceURI;
+      const exists = Array.from(el.voiceSelect.options).some((opt) => opt.value === targetURI);
+      el.voiceSelect.value = exists ? targetURI : '';
+    }
+    updateActiveVoiceHint();
+  }
+
   function openSettings() {
+    loadInstalledVoices();
     el.briefingUrlInput.value = state.settings.briefingUrl;
     el.ttsUrlInput.value = state.settings.ttsUrl;
+    syncVoiceControlsUI();
     el.settingsWarning.classList.add('hidden');
     el.settingsBackdrop.classList.remove('hidden');
     el.settingsDrawer.classList.remove('hidden');
@@ -288,21 +333,35 @@
       return;
     }
 
-    state.settings = { briefingUrl: bVal.url, ttsUrl: tVal.url };
-    localStorage.setItem(STORAGE_KEY_SETTINGS, JSON.stringify(state.settings));
+    state.settings = {
+      briefingUrl: bVal.url,
+      ttsUrl: tVal.url,
+      voiceURI: el.voiceSelect.value || '',
+      pitch: clampNumber(el.voicePitchSlider.value, 0.5, 1.5, DEFAULT_PITCH),
+      rate: clampNumber(el.voiceRateSlider.value, 0.6, 1.4, DEFAULT_RATE),
+    };
+    persistSettings();
+    updateActiveVoiceHint();
     updateEndpointIndicators();
     closeSettings();
     showToast('Settings saved locally');
   }
 
   function resetSettings() {
-    state.settings = { briefingUrl: '', ttsUrl: '' };
-    localStorage.setItem(STORAGE_KEY_SETTINGS, JSON.stringify(state.settings));
+    state.settings = {
+      briefingUrl: '',
+      ttsUrl: '',
+      voiceURI: '',
+      pitch: DEFAULT_PITCH,
+      rate: DEFAULT_RATE,
+    };
+    persistSettings();
     el.briefingUrlInput.value = '';
     el.ttsUrlInput.value = '';
+    syncVoiceControlsUI();
     el.settingsWarning.classList.add('hidden');
     updateEndpointIndicators();
-    showToast('Reset to local offline mode');
+    showToast('Reset to local defaults');
   }
 
   /* ------------------------------------------------------------------------
@@ -452,27 +511,180 @@
     setSpeakingState(false);
   }
 
-  function speakWithBrowser(text) {
+  const FEMALE_VOICE_RE =
+    /\b(female|woman|girl|zira|samantha|victoria|karen|moira|tessa|fiona|veena|lekha|heera|kalpana|swara|aria|jenny|ava|emma|olivia|amelia|sonia|libby|maisie|hazel|susan|catherine|martha|serena|kate|nicole|sarah|emily|anna|allison|salli|kimberly|joanna|kendra|ivy|aditi|raveena|neerja|priya|shruti|divya|kavya)\b/i;
+  const MALE_VOICE_RE =
+    /\b(male|man|daniel|george|ryan|arthur|oliver|harry|jack|thomas|alfie|james|william|henry|edward|charles|david|mark|alex|tom|fred|aaron|gordon|rishi|prabhat|madhur|mohan|neeraj|arjun|vikram|rohan|guy|eric|christopher|matthew|joey|justin|brian|russell|liam|noah|lucas|benjamin|samuel|nathan|andrew|michael|peter|paul|richard|robert)\b/i;
+  const HINDI_MALE_RE = /\b(male|man|madhur|prabhat|rishi|mohan|neeraj|arjun|vikram|rohan|deepak|rahul|amit|raj)\b/i;
+
+  function voiceKey(voice) {
+    return voice ? (voice.voiceURI || `${voice.name}|${voice.lang}`) : '';
+  }
+
+  function isLikelyFemale(voice) {
+    return Boolean(voice && FEMALE_VOICE_RE.test(voice.name || ''));
+  }
+
+  function isLikelyMale(voice) {
+    if (!voice || isLikelyFemale(voice)) return false;
+    return MALE_VOICE_RE.test(voice.name || '');
+  }
+
+  function scoreEnglishJarvisVoice(voice) {
+    const name = voice.name || '';
+    const lang = voice.lang || '';
+    const female = isLikelyFemale(voice);
+    const male = isLikelyMale(voice);
+    let score = 0;
+
+    if (/google\s+uk\s+english\s+male/i.test(name)) score += 1000;
+    else if (/en[-_]gb/i.test(lang) && male) score += 820;
+    else if (/en[-_]in/i.test(lang) && male) score += 640;
+    else if (/en[-_]us/i.test(lang) && male) score += 580;
+    else if (/^en/i.test(lang) && male) score += 540;
+    else if (/en[-_]gb/i.test(lang) && !female) score += 360;
+    else if (/en[-_]in/i.test(lang) && !female) score += 260;
+    else if (/en[-_]us/i.test(lang) && !female) score += 200;
+    else if (/^en/i.test(lang) && !female) score += 170;
+
+    if (female) score -= 500;
+    if (/^en/i.test(lang) && /natural|neural|enhanced|google/i.test(name) && !female) score += 20;
+    if (/^en/i.test(lang) && /daniel|george|ryan|arthur|oliver/i.test(name) && !female) score += 45;
+    return score;
+  }
+
+  function sortVoicesForDropdown(voices) {
+    return [...voices].sort((a, b) => {
+      const group = (v) => {
+        if (/en[-_]gb/i.test(v.lang)) return 0;
+        if (/^en/i.test(v.lang)) return 1;
+        if (/^hi/i.test(v.lang)) return 2;
+        return 3;
+      };
+      const ga = group(a);
+      const gb = group(b);
+      if (ga !== gb) return ga - gb;
+      if (ga <= 1) {
+        const diff = scoreEnglishJarvisVoice(b) - scoreEnglishJarvisVoice(a);
+        if (diff !== 0) return diff;
+      }
+      return (a.name || '').localeCompare(b.name || '');
+    });
+  }
+
+  function getBestAutoEnglishVoice(voices = state.availableVoices) {
+    if (!voices.length) return null;
+    const englishOnly = voices.filter((v) => /^en/i.test(v.lang || ''));
+    const pool = englishOnly.length ? englishOnly : voices;
+    const ranked = [...pool].sort((a, b) => scoreEnglishJarvisVoice(b) - scoreEnglishJarvisVoice(a));
+    return ranked[0] || null;
+  }
+
+  function getSelectedVoice(voices = state.availableVoices) {
+    if (state.settings.voiceURI) {
+      const found = voices.find((v) => voiceKey(v) === state.settings.voiceURI || v.name === state.settings.voiceURI);
+      if (found) return found;
+    }
+    return getBestAutoEnglishVoice(voices);
+  }
+
+  function resolveVoiceForLang(targetLang, voices = state.availableVoices) {
+    if (!voices.length) return null;
+    const isHindi = /^hi/i.test(targetLang || '');
+    if (isHindi) {
+      const hindiMale = voices.find(
+        (v) => /^hi/i.test(v.lang || '') && !isLikelyFemale(v) && HINDI_MALE_RE.test(v.name || '')
+      );
+      if (hindiMale) return hindiMale;
+      // Fall back cleanly to the selected (or auto-selected Jarvis) voice
+      return getSelectedVoice(voices);
+    }
+    return getSelectedVoice(voices);
+  }
+
+  function populateVoiceDropdown() {
+    if (!el.voiceSelect) return;
+    const sorted = sortVoicesForDropdown(state.availableVoices);
+    const saved = state.settings.voiceURI;
+    el.voiceSelect.innerHTML = '';
+
+    const autoOpt = document.createElement('option');
+    autoOpt.value = '';
+    autoOpt.textContent = 'Auto (Best British / English Male)';
+    el.voiceSelect.appendChild(autoOpt);
+
+    sorted.forEach((voice) => {
+      const opt = document.createElement('option');
+      opt.value = voiceKey(voice);
+      opt.textContent = `${voice.name} — ${voice.lang}`;
+      el.voiceSelect.appendChild(opt);
+    });
+
+    const hasSaved = saved && sorted.some((v) => voiceKey(v) === saved);
+    el.voiceSelect.value = hasSaved ? saved : '';
+    updateActiveVoiceHint();
+  }
+
+  function updateActiveVoiceHint() {
+    if (!el.voiceActiveHint) return;
+    if (!('speechSynthesis' in window)) {
+      el.voiceActiveHint.textContent = 'Browser speechSynthesis is unavailable on this device.';
+      return;
+    }
+    if (!state.availableVoices.length) {
+      el.voiceActiveHint.textContent = 'Waiting for device voices to load...';
+      return;
+    }
+    const chosen = getSelectedVoice(state.availableVoices);
+    const modeLabel = state.settings.voiceURI ? 'Selected' : 'Auto-matched';
+    if (chosen) {
+      el.voiceActiveHint.textContent = `${modeLabel}: ${chosen.name} (${chosen.lang})`;
+    } else {
+      el.voiceActiveHint.textContent = 'Using device default voice.';
+    }
+  }
+
+  function loadInstalledVoices() {
+    if (!('speechSynthesis' in window)) return [];
+    const raw = window.speechSynthesis.getVoices() || [];
+    const seen = new Set();
+    const deduped = [];
+    raw.forEach((voice) => {
+      const key = voiceKey(voice);
+      if (!key || seen.has(key)) return;
+      seen.add(key);
+      deduped.push(voice);
+    });
+    if (deduped.length > 0 || state.availableVoices.length === 0) {
+      state.availableVoices = deduped;
+      populateVoiceDropdown();
+    }
+    return state.availableVoices;
+  }
+
+  function speakWithBrowser(text, overrideLang = null) {
     if (!('speechSynthesis' in window)) {
       setSpeakingState(false);
       return;
     }
     try {
       window.speechSynthesis.cancel();
+      if (!state.availableVoices.length) loadInstalledVoices();
+
+      const targetLang = overrideLang || state.voice.lang;
+      const chosenVoice = resolveVoiceForLang(targetLang, state.availableVoices);
       const utterance = new SpeechSynthesisUtterance(text);
-      const voices = window.speechSynthesis.getVoices();
-      const isHindi = state.voice.lang === 'hi-IN';
 
-      const preferred = isHindi
-        ? voices.find((v) => /hi-IN/i.test(v.lang)) || voices.find((v) => /^hi/i.test(v.lang))
-        : voices.find((v) => /en-GB/i.test(v.lang) && /male|daniel|george|oliver/i.test(v.name)) ||
-          voices.find((v) => /en-GB/i.test(v.lang)) ||
-          voices.find((v) => /^en/i.test(v.lang));
+      if (chosenVoice) {
+        utterance.voice = chosenVoice;
+        // Keep utterance.lang aligned with the chosen voice so Android Chrome doesn't override to a default female Hindi voice
+        utterance.lang = chosenVoice.lang || targetLang;
+      } else {
+        utterance.lang = /^hi/i.test(targetLang) ? 'hi-IN' : 'en-GB';
+      }
 
-      if (preferred) utterance.voice = preferred;
-      utterance.lang = isHindi ? 'hi-IN' : 'en-US';
-      utterance.rate = 1.02;
-      utterance.pitch = 0.96;
+      utterance.pitch = clampNumber(state.settings.pitch, 0.5, 1.5, DEFAULT_PITCH);
+      utterance.rate = clampNumber(state.settings.rate, 0.6, 1.4, DEFAULT_RATE);
 
       utterance.onstart = () => setSpeakingState(true);
       utterance.onend = () => setSpeakingState(false);
@@ -483,10 +695,30 @@
 
       setTimeout(() => {
         if (state.isSpeaking && !window.speechSynthesis.speaking) setSpeakingState(false);
-      }, 1800);
+      }, 2200);
     } catch {
       setSpeakingState(false);
     }
+  }
+
+  function testJarvisVoice() {
+    if (state.audioMuted) {
+      showToast('Unmute audio first to test voice');
+      return;
+    }
+    loadInstalledVoices();
+    // Apply live slider & dropdown values immediately for previewing
+    state.settings.voiceURI = el.voiceSelect.value || '';
+    state.settings.pitch = clampNumber(el.voicePitchSlider.value, 0.5, 1.5, DEFAULT_PITCH);
+    state.settings.rate = clampNumber(el.voiceRateSlider.value, 0.6, 1.4, DEFAULT_RATE);
+    persistSettings();
+    updateActiveVoiceHint();
+
+    const sampleLine = 'Good evening. All systems are online.';
+    el.assistantReply.textContent = sampleLine;
+    stopSpeaking();
+    speakWithBrowser(sampleLine, 'en-GB');
+    showToast('Testing voice...');
   }
 
   async function speak(text) {
@@ -1123,6 +1355,23 @@
     });
     el.clearCompletedBtn.addEventListener('click', clearCompleted);
 
+    el.voiceSelect.addEventListener('change', () => {
+      state.settings.voiceURI = el.voiceSelect.value || '';
+      persistSettings();
+      updateActiveVoiceHint();
+    });
+    el.voicePitchSlider.addEventListener('input', () => {
+      state.settings.pitch = clampNumber(el.voicePitchSlider.value, 0.5, 1.5, DEFAULT_PITCH);
+      el.voicePitchValue.textContent = state.settings.pitch.toFixed(2);
+    });
+    el.voicePitchSlider.addEventListener('change', persistSettings);
+    el.voiceRateSlider.addEventListener('input', () => {
+      state.settings.rate = clampNumber(el.voiceRateSlider.value, 0.6, 1.4, DEFAULT_RATE);
+      el.voiceRateValue.textContent = `${state.settings.rate.toFixed(2)}x`;
+    });
+    el.voiceRateSlider.addEventListener('change', persistSettings);
+    el.testVoiceBtn.addEventListener('click', testJarvisVoice);
+
     el.syncAppsBtn.addEventListener('click', () => syncBriefing({ openTab: false, speakSummary: false }));
   }
 
@@ -1142,13 +1391,26 @@
     el.autoRestartBtn.classList.toggle('active', state.voice.autoRestart);
     el.autoRestartBtn.setAttribute('aria-pressed', String(state.voice.autoRestart));
 
+    syncVoiceControlsUI();
     updateEndpointIndicators();
     initSpeech();
     registerServiceWorker();
     setupInstallPrompt();
     bindEvents();
 
-    if ('speechSynthesis' in window) window.speechSynthesis.getVoices();
+    if ('speechSynthesis' in window) {
+      loadInstalledVoices();
+      if (typeof window.speechSynthesis.addEventListener === 'function') {
+        window.speechSynthesis.addEventListener('voiceschanged', loadInstalledVoices);
+      } else {
+        window.speechSynthesis.onvoiceschanged = loadInstalledVoices;
+      }
+      // Android Chrome sometimes returns voices shortly after initial mount
+      setTimeout(loadInstalledVoices, 350);
+      setTimeout(loadInstalledVoices, 1200);
+    } else {
+      updateActiveVoiceHint();
+    }
   }
 
   document.addEventListener('DOMContentLoaded', init);
